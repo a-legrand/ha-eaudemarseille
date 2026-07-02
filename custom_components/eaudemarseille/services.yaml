@@ -1,0 +1,5 @@
+reset:
+  name: Réinitialiser
+  description: >-
+    Supprime toutes les statistiques importées puis réimporte l'historique
+    depuis zéro (utile en cas de métadonnées corrompues).

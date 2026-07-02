@@ -1,82 +1,61 @@
 # HA Eau de Marseille
 
-Container Docker standalone qui importe la consommation d'eau (Eau de Marseille Métropole / SEMM) dans Home Assistant, à la manière de [ha-linky](https://github.com/bokub/ha-linky).
+Intégration Home Assistant (custom component, installable via [HACS](https://hacs.xyz))
+qui importe la consommation d'eau (Eau de Marseille Métropole / SEMM) dans les
+statistiques de Home Assistant, à la manière de
+[ha-linky](https://github.com/bokub/ha-linky).
+
+Tout se passe **à l'intérieur de Home Assistant** : les statistiques sont
+écrites directement via le recorder (`async_add_external_statistics`).
 
 ## Données importées
 
 | Statistique | Unité | Description |
 |-------------|-------|-------------|
 | `eaudemarseille:<contrat>` | L | Consommation journalière en litres (cumulative) |
-| `eaudemarseille:<contrat>_cost` | € | Coût journalier (si `price_per_m3` configuré) |
+| `eaudemarseille:<contrat>_cost` | € | Coût journalier (si prix au m³ configuré) |
 
-Les statistiques sont disponibles dans le dashboard Énergie de HA (section Eau) et dans les graphiques d'historique.
+Les statistiques sont disponibles dans le dashboard Énergie de HA (section Eau)
+et dans les graphiques d'historique.
 
 ## Prérequis
 
 - Compte espace client : https://espaceclients.eaudemarseille-metropole.fr
 - Télérelevé activé
-- Token Home Assistant longue durée (Profil > Tokens d'accès longue durée)
 
 ## Installation
 
-### 1. Créer la configuration
+### Via HACS (dépôt custom)
 
-```bash
-mkdir -p ~/ha-eaudemarseille
-cp options.json.example ~/ha-eaudemarseille/options.json
-# Éditer avec vos identifiants et tarif
-```
+1. HACS > ⋮ > **Dépôts personnalisés**
+2. URL : `https://github.com/a-legrand/ha-eaudemarseille`, catégorie **Intégration**
+3. Installer « Eau de Marseille », puis **redémarrer** Home Assistant
 
-**options.json** :
-```json
-{
-  "username": "votre_identifiant@email.com",
-  "password": "votre_mot_de_passe",
-  "price_per_m3": 3.45,
-  "name": "Eau de Marseille"
-}
-```
+### Configuration
+
+**Paramètres > Appareils et services > Ajouter une intégration > Eau de Marseille**
 
 | Champ | Requis | Description |
 |-------|--------|-------------|
-| `username` | oui | Identifiant espace client SEMM |
-| `password` | oui | Mot de passe |
-| `price_per_m3` | non | Prix au m³ en € (pour le calcul du coût) |
-| `name` | non | Nom affiché dans HA (défaut: "Eau de Marseille") |
-| `action` | non | `sync` (défaut) ou `reset` (supprime les statistiques) |
-
-### 2. Builder l'image Docker
-
-```bash
-docker build https://github.com/a-legrand/ha-eaudemarseille.git \
-  -f standalone.Dockerfile \
-  -t ha-eaudemarseille
-```
-
-### 3. Lancer le container
-
-```bash
-docker run -d \
-  --name ha-eaudemarseille \
-  --network container:homeassistant \
-  -e SUPERVISOR_TOKEN='VOTRE_TOKEN_LONGUE_DUREE' \
-  -e WS_URL='ws://localhost:8123/api/websocket' \
-  -e TZ='Europe/Paris' \
-  -v ~/ha-eaudemarseille:/data \
-  --restart unless-stopped \
-  ha-eaudemarseille
-```
+| Identifiant | oui | Email de l'espace client SEMM |
+| Mot de passe | oui | Mot de passe |
+| Prix au m³ (€) | non | Pour le calcul du coût |
+| Nom affiché | non | Défaut : « Eau de Marseille » |
 
 ## Fonctionnement
 
-1. Au démarrage, se connecte à l'API SEMM et à HA via WebSocket
-2. Si première exécution : importe jusqu'à 3 ans d'historique journalier
-3. Sinon : synchronise les nouvelles données depuis la dernière statistique connue
-4. Planifie une synchro automatique 2x/jour (6h et 9h, minute aléatoire)
+1. Au premier ajout : importe jusqu'à 3 ans d'historique journalier
+2. Ensuite : synchronise les nouveaux jours depuis la dernière statistique connue
+3. Synchro automatique quotidienne à 6h et 14h
+
+### Service `eaudemarseille.reset`
+
+Supprime toutes les statistiques importées puis réimporte l'historique depuis
+zéro (utile en cas de métadonnées corrompues).
 
 ## API SEMM
 
-L'intégration utilise l'API reverse-engineerée de l'espace client SEMM (SOMEI).
+Utilise l'API reverse-engineerée de l'espace client SEMM (SOMEI).
 
 ### Authentification (2 étapes)
 
@@ -92,7 +71,7 @@ GET /webapi/Consommation/listeConsommationsInstanceAlerteChart/{contrat}/{startT
 → { consommations: [{ dateReleve, volumeConsoEnLitres, volumeConsoEnM3, valeurIndex }] }
 ```
 
-## Test API
+## Test API (dev)
 
 ```bash
 pip install aiohttp

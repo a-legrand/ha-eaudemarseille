@@ -2,11 +2,11 @@
 
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import aiohttp
 
-log = logging.getLogger("eaudemarseille")
+_LOGGER = logging.getLogger(__name__)
 
 BASE_URL = "https://espaceclients.eaudemarseille-metropole.fr"
 API_BASE = f"{BASE_URL}/webapi"
@@ -32,20 +32,31 @@ REQUEST_HEADERS = {
 
 
 class AuthenticationError(Exception):
-    pass
+    """Raised when the SEMM credentials are rejected."""
 
 
 class ApiError(Exception):
-    pass
+    """Raised when the SEMM API returns an unexpected response."""
 
 
 class EauMarseilleClient:
-    """Client for Eau de Marseille Métropole API."""
+    """Client for Eau de Marseille Métropole API.
 
-    def __init__(self, username: str, password: str) -> None:
+    A pre-built ``aiohttp`` session may be injected (recommended inside Home
+    Assistant). When none is provided, a self-managed session is created, which
+    keeps the module usable from a plain script (see ``test_api.py``).
+    """
+
+    def __init__(
+        self,
+        username: str,
+        password: str,
+        session: aiohttp.ClientSession | None = None,
+    ) -> None:
         self._username = username
         self._password = password
-        self._session: aiohttp.ClientSession | None = None
+        self._session = session
+        self._owns_session = session is None
         self._conversation_id: str = ""
         self._user_token: str | None = None
         self._contract_id: str | None = None
@@ -56,10 +67,12 @@ class EauMarseilleClient:
                 headers=REQUEST_HEADERS,
                 cookie_jar=aiohttp.CookieJar(unsafe=True),
             )
+            self._owns_session = True
         return self._session
 
     async def close(self) -> None:
-        if self._session and not self._session.closed:
+        """Close the session if this client owns it."""
+        if self._owns_session and self._session and not self._session.closed:
             await self._session.close()
         self._session = None
         self._user_token = None
@@ -78,6 +91,7 @@ class EauMarseilleClient:
                 "AccessKey": WS_APPLICATION_PWD,
             },
             headers={
+                **REQUEST_HEADERS,
                 "ConversationId": self._conversation_id,
                 "Token": WS_APPLICATION_PWD,
             },
@@ -91,6 +105,7 @@ class EauMarseilleClient:
             URL_AUTH,
             json={"identifiant": self._username, "motDePasse": self._password},
             headers={
+                **REQUEST_HEADERS,
                 "ConversationId": self._conversation_id,
                 "Token": app_token,
             },
@@ -102,10 +117,11 @@ class EauMarseilleClient:
             auth_data = await resp.json()
             self._user_token = auth_data["tokenAuthentique"]
 
-        log.info("Authenticated successfully")
+        _LOGGER.debug("Authenticated successfully")
 
     def _headers(self) -> dict[str, str]:
         return {
+            **REQUEST_HEADERS,
             "ConversationId": self._conversation_id,
             "Token": self._user_token or "",
         }
@@ -148,7 +164,7 @@ class EauMarseilleClient:
         if data and data.get("resultats"):
             first = data["resultats"][0]
             self._contract_id = str(first["numeroContrat"])
-            log.info("Contract found: %s", self._contract_id)
+            _LOGGER.debug("Contract found: %s", self._contract_id)
         else:
             raise ApiError("No contract found")
 

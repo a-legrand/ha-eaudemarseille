@@ -1,0 +1,12 @@
+{
+  "domain": "eaudemarseille",
+  "name": "Eau de Marseille",
+  "codeowners": ["@a-legrand"],
+  "config_flow": true,
+  "dependencies": ["recorder"],
+  "documentation": "https://github.com/a-legrand/ha-eaudemarseille",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/a-legrand/ha-eaudemarseille/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
