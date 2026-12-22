@@ -11,7 +11,11 @@ import logging
 from datetime import datetime, timedelta
 
 from homeassistant.components.recorder import get_instance
-from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
+from homeassistant.components.recorder.models import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
+)
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     clear_statistics,
@@ -180,11 +184,12 @@ class EauImporter:
         self, contract_id: str, stats: list[StatisticData], is_cost: bool = False
     ) -> None:
         metadata: StatisticMetaData = {
-            "has_mean": False,
+            "mean_type": StatisticMeanType.NONE,
             "has_sum": True,
             "name": f"{self._name} (coût)" if is_cost else self._name,
             "source": DOMAIN,
             "statistic_id": _statistic_id(contract_id, is_cost),
+            "unit_class": None if is_cost else "volume",
             "unit_of_measurement": "€" if is_cost else "L",
         }
         async_add_external_statistics(self.hass, metadata, stats)
